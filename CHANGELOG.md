@@ -11,6 +11,20 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v1.2.5-alpha.2 - 2027-01-01
+
+`v1.2.5-alpha.1` was never published: CI's vulnerability scan refused it. This
+cut fixes what it found, and is otherwise what the section of `alpha.1` says.
+
+### Security
+
+- Go moves from 1.26.11 to 1.26.12, and `golang.org/x/net` from 0.62.0 to
+  0.64.0; `x/text` and `x/sync` follow it. Together they close three advisories
+  in `net/http` that Branchy's server or its requests to GitHub can reach: long
+  invalid host names and large numbers of trailers that cost far too much CPU
+  (GO-2026-7051, GO-2026-7052), and a connection to an HTTPS proxy taken for one
+  to the target (GO-2026-7049).
+
 ## v1.2.5-alpha.1 - 2027-01-01
 
 Branchy moves to `branchy.asterfield.dev`, and from now on takes its repository
