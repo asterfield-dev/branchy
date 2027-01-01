@@ -17,6 +17,7 @@ services:
     image: ${BRANCHY_IMAGE:?BRANCHY_IMAGE must be an immutable GHCR reference}
     container_name: branchy
     restart: unless-stopped
+    mem_limit: 128m
     env_file:
       - path: .env
         required: true
