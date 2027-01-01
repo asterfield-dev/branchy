@@ -186,6 +186,10 @@ Written for the move from `by.ws04.cc` to `branchy.asterfield.dev`. Both names
 lead to the same container for a while. There is no moment without sign-in and
 none without notifications, if the steps are taken in this order.
 
+Steps 1 to 4 were taken on 1 January 2027 with `v1.2.5-alpha.2` and `v1.2.5`:
+ten webhooks moved within seven seconds, and the release after it gave one
+message. Step 5 is open.
+
 1. **Tunnel.** Add `branchy.asterfield.dev` to `http://branchy:8080` beside
    `by.ws04.cc`, in the tunnel on the network `management`.
    - Check: `curl https://branchy.asterfield.dev/healthz` says `"ok":true`, and
