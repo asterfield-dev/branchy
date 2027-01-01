@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v1.2.5-alpha.1 - 2027-01-01
+
 Branchy moves to `branchy.asterfield.dev`, and from now on takes its repository
 webhooks along when its address changes. Nothing a person sees in Telegram
 changes.
