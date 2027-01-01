@@ -11,6 +11,37 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v1.2.5 - 2027-01-01
+
+Branchy on `branchy.asterfield.dev`. This is `v1.2.5-alpha.2`, which runs the
+production bot since 1 January 2027 and took all ten of its repository webhooks
+to the new address by itself. Nothing a person sees in Telegram changes. Coming
+from `v1.2.4`, an operator has to read the section of `v1.2.5-alpha.1` below:
+the new default of `PUBLIC_BASE_URL`, and the order of the steps.
+
+### Added
+
+- **Webhooks follow `PUBLIC_BASE_URL`** when it changes, each once, and only
+  after the new address has answered a signed ping.
+
+### Changed
+
+- **Operators.** `PUBLIC_BASE_URL` defaults to `https://branchy.asterfield.dev`
+  in `deploy/ws04/compose.yaml`. `by.ws04.cc` goes on answering for now.
+- **Operators.** `deploy/ws04/compose.yaml` limits the container to 128 MB of
+  memory. The stack on ws04 has run with that limit since November; it uses 16.
+
+### Fixed
+
+- Changing a subscription after the address had changed no longer registers a
+  second webhook beside the old one, and removing the last subscription no longer
+  leaves the old one on GitHub.
+
+### Security
+
+- Go 1.26.12 and `golang.org/x/net` 0.64.0 close GO-2026-7049, GO-2026-7051 and
+  GO-2026-7052 in `net/http`.
+
 ## v1.2.5-alpha.2 - 2027-01-01
 
 `v1.2.5-alpha.1` was never published: CI's vulnerability scan refused it. This
