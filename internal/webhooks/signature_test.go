@@ -6,7 +6,7 @@ import "testing"
 func TestVerifySignature(t *testing.T) {
 	body := []byte(`{"ok":true}`)
 	secret := "top-secret"
-	valid := SignForTest(secret, body)
+	valid := Sign(secret, body)
 
 	tests := []struct {
 		name      string

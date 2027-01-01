@@ -18,12 +18,34 @@ OAuth access tokens are encrypted at rest with AES-GCM. The key is derived from
 
 ## Repository Webhooks
 
-Branchy creates or reuses one webhook per repository. Reuse is based on matching
-the configured payload URL:
+Branchy creates or reuses one webhook per repository. It is the one at the
+configured payload URL:
 
 ```text
 ${PUBLIC_BASE_URL}/webhooks/github
 ```
+
+or, when `PUBLIC_BASE_URL` has changed since, the one Branchy recorded in
+`repo_hooks`, by its id or its recorded address. A hook with the recorded id
+that was pointed at another path by hand is left alone.
+
+### When PUBLIC_BASE_URL Changes
+
+Branchy moves the existing webhooks itself. Two minutes after a start it looks
+for recorded hooks at another address, and if there are any:
+
+1. It asks the new address the way GitHub will. An unsigned ping has to be
+   refused and a signed one taken, without a redirect. Until then nothing moves.
+2. It changes the address of each hook in one request, with the token of a
+   subscriber GitHub lets do it. Events and the on/off state stay as they are,
+   and no hook is created.
+3. A hook that could not be moved does not stop the others. It is tried again
+   after a minute, then at longer waits up to an hour, and the log names it.
+
+The old address has to answer until all are moved: GitHub follows no redirect
+and does not repeat a failed delivery. Changing the address back moves the
+hooks back the same way. The steps for production are in
+[`releases.md`](releases.md#moving-to-another-address).
 
 Webhook configuration:
 

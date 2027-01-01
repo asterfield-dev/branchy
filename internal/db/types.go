@@ -42,6 +42,15 @@ type Repository struct {
 	HasAdminPermission bool
 }
 
+// RepoHook is the webhook Branchy registered for a repository, as it was then.
+type RepoHook struct {
+	GitHubRepoID int64
+	RepoFullName string
+	HookID       int64
+	Events       []string
+	PayloadURL   string
+}
+
 type Subscription struct {
 	ID                 string
 	TelegramUserID     int64

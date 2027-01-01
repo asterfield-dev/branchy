@@ -90,7 +90,7 @@ func TestAPIErrorClassifiesAuthFailures(t *testing.T) {
 	}
 }
 
-func TestDeleteWebhookByURLDeletesMatchingHook(t *testing.T) {
+func TestDeleteWebhookDeletesMatchingHook(t *testing.T) {
 	var deleted bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -108,7 +108,7 @@ func TestDeleteWebhookByURLDeletesMatchingHook(t *testing.T) {
 	client := NewClient(Config{UserAgent: "test"})
 	client.apiBase = server.URL
 
-	if err := client.DeleteWebhookByURL(context.Background(), "token", "acme/repo", "https://branchy.test/webhooks/github"); err != nil {
+	if err := client.DeleteWebhook(context.Background(), "token", "acme/repo", "https://branchy.test/webhooks/github", KnownHook{}); err != nil {
 		t.Fatal(err)
 	}
 	if !deleted {
@@ -116,7 +116,7 @@ func TestDeleteWebhookByURLDeletesMatchingHook(t *testing.T) {
 	}
 }
 
-func TestDeleteWebhookByURLNoopsWhenHookMissing(t *testing.T) {
+func TestDeleteWebhookNoopsWhenHookMissing(t *testing.T) {
 	var deleteCalls int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -133,11 +133,39 @@ func TestDeleteWebhookByURLNoopsWhenHookMissing(t *testing.T) {
 	client := NewClient(Config{UserAgent: "test"})
 	client.apiBase = server.URL
 
-	if err := client.DeleteWebhookByURL(context.Background(), "token", "acme/repo", "https://branchy.test/webhooks/github"); err != nil {
+	if err := client.DeleteWebhook(context.Background(), "token", "acme/repo", "https://branchy.test/webhooks/github", KnownHook{}); err != nil {
 		t.Fatal(err)
 	}
 	if deleteCalls != 0 {
 		t.Fatalf("deleteCalls = %d, want 0", deleteCalls)
+	}
+}
+
+func TestOwnHookIsTheOneOfTodayOrTheRecordedOne(t *testing.T) {
+	const now, before = "https://new.test/webhooks/github", "https://old.test/webhooks/github"
+	hook := func(id int64, url string) Hook {
+		h := Hook{ID: id}
+		h.Config.URL = url
+		return h
+	}
+	known := KnownHook{ID: 7, URL: before}
+	for name, tc := range map[string]struct {
+		hooks []Hook
+		known KnownHook
+		want  int64
+	}{
+		"at the address of today":              {[]Hook{hook(1, "https://ci.test/"), hook(2, now)}, KnownHook{}, 2},
+		"today's goes before the recorded one": {[]Hook{hook(7, before), hook(8, now)}, known, 8},
+		"at the recorded address":              {[]Hook{hook(9, before)}, known, 9},
+		"recorded, and moved by hand since":    {[]Hook{hook(7, "https://between.test/webhooks/github")}, known, 7},
+		"recorded, and pointed elsewhere":      {[]Hook{hook(7, "https://ci.test/hook")}, known, 0},
+		"somebody else's":                      {[]Hook{hook(3, before)}, KnownHook{}, 0},
+		"none":                                 {nil, known, 0},
+	} {
+		got, found := ownHook(tc.hooks, now, tc.known)
+		if got.ID != tc.want || found != (tc.want != 0) {
+			t.Errorf("%s: got %d, %t, want %d", name, got.ID, found, tc.want)
+		}
 	}
 }
 

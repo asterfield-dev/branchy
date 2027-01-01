@@ -170,6 +170,11 @@ func run() error {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		subSvc.MoveWebhooks(ctx)
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
 		ensureTelegramCommands(ctx, client, 30*time.Second)
 	}()
 

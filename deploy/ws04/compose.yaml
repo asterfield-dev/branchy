@@ -17,6 +17,7 @@ services:
     image: ${BRANCHY_IMAGE:?BRANCHY_IMAGE must be an immutable GHCR reference}
     container_name: branchy
     restart: unless-stopped
+    mem_limit: 128m
     env_file:
       - path: .env
         required: true
@@ -25,7 +26,7 @@ services:
       HTTP_ADDR: :8080
       MIGRATIONS_DIR: /app/migrations
       AUTO_MIGRATE: "true"
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://by.ws04.cc}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://branchy.asterfield.dev}
     expose:
       - "8080"
     # management carries the Cloudflare tunnel that terminates the GitHub
