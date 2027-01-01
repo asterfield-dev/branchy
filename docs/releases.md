@@ -180,6 +180,66 @@ Set `BRANCHY_IMAGE` to the previous digest and deploy again. That is the whole
 rollback — the images are still on the host, and nothing is rebuilt. Then publish
 a patch that fixes what went wrong; never retag or delete the bad release.
 
+### Moving to another address
+
+Written for the move from `by.ws04.cc` to `branchy.asterfield.dev`. Both names
+lead to the same container for a while. There is no moment without sign-in and
+none without notifications, if the steps are taken in this order.
+
+1. **Tunnel.** Add `branchy.asterfield.dev` to `http://branchy:8080` beside
+   `by.ws04.cc`, in the tunnel on the network `management`.
+   - Check: `curl https://branchy.asterfield.dev/healthz` says `"ok":true`, and
+     `curl -X POST https://branchy.asterfield.dev/webhooks/github` says
+     `invalid signature`. Anything else there, a challenge of Cloudflare too,
+     would meet GitHub as well.
+   - Back: take the name out.
+2. **OAuth App.** In the settings of the existing app on GitHub, use "Add
+   callback URL" for `https://branchy.asterfield.dev/oauth/github/callback`,
+   keep the old one and leave wildcard matching off for the new one.
+   - Check: both are listed after "Update application".
+   - Back: remove the new one.
+   - Should the page take only one, leave it for now and save the new one right
+     after step 3 is healthy. Until it is saved, Connect ends on "GitHub
+     connection failed. Return to Telegram and try again", and trying again
+     after it works. Nobody who is connected notices.
+   - Do not register a new app instead. Every stored token belongs to this one,
+     and an app registered since 5 January 2027 only gives tokens that expire,
+     which Branchy cannot renew.
+3. **Deploy.** The image of the release and its `compose.yaml` in one deploy. If
+   `.env` on the host sets `PUBLIC_BASE_URL`, change it there: it goes over the
+   default.
+   - Never give the new address to `v1.2.4` or older. Those do not know a
+     webhook at another address and register a second one.
+   - Check: `/healthz` names the new version, and Connect in Telegram leads to
+     GitHub and back to `branchy.asterfield.dev`.
+   - Back: in step 4. A deploy that `ws04` rolls back by itself is safe: the
+     webhooks move two minutes after the start, later than it waits.
+4. **Webhooks.** Branchy moves them itself ([`github.md`](github.md#when-public_base_url-changes)).
+   - Check: `ws04 logs branchy --since 10m` has `repo webhook moved` for each
+     repository and no `repo webhook not moved`. GitHub says the same, one line
+     for each repository and all at the new address:
+
+     ```sh
+     for r in $(gh repo list <owner> --limit 100 --json nameWithOwner --jq '.[].nameWithOwner'); do
+       gh api "repos/$r/hooks" --jq ".[].config.url | select(endswith(\"/webhooks/github\")) | \"$r \\(.)\""
+     done
+     ```
+
+     Then one push gives one message.
+   - Back: `PUBLIC_BASE_URL=https://by.ws04.cc` in `.env` and deploy **the same
+     image**. It moves the webhooks back in two minutes. Only then deploy an
+     older one.
+5. **Clean up**, when nobody wants to go back: remove the old callback from the
+   OAuth App, and later `by.ws04.cc` from the tunnel. Not before no webhook is
+   registered there.
+
+`by.ws04.cc` gets no redirect rule: Branchy has no pages, and GitHub does not
+follow one. A rule for the whole zone `ws04.cc` has to leave the name out:
+
+```text
+http.host ne "by.ws04.cc"
+```
+
 ### What this stack needs to exist
 
 | | |

@@ -11,7 +11,32 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
-Use this section for changes that are merged but not released yet.
+Branchy moves to `branchy.asterfield.dev`, and from now on takes its repository
+webhooks along when its address changes. Nothing a person sees in Telegram
+changes.
+
+### Added
+
+- **Webhooks follow `PUBLIC_BASE_URL`.** Two minutes after a start, every
+  webhook still registered at an earlier address is given the one of today: each
+  once, never a second one, and only after the new address has answered a signed
+  ping. One that fails does not stop the others and is tried again. On the last
+  move this was done by hand.
+
+### Changed
+
+- **Operators.** `PUBLIC_BASE_URL` defaults to `https://branchy.asterfield.dev`
+  in `deploy/ws04/compose.yaml`. Before the deploy the new name has to be in the
+  tunnel and the new callback in the GitHub OAuth App; `by.ws04.cc` has to go on
+  answering until the webhooks have moved. The steps, in order, are in
+  `docs/releases.md`. A stack that sets `PUBLIC_BASE_URL` itself is not affected.
+
+### Fixed
+
+- Changing a subscription after `PUBLIC_BASE_URL` had changed registered a second
+  webhook beside the one at the old address, and removing the last subscription
+  left the old one on GitHub for good. Branchy now knows its own webhook by the
+  id it recorded.
 
 ## v1.2.4 - 2026-11-17
 
