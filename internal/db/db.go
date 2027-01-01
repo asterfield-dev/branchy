@@ -526,6 +526,76 @@ func (s *Store) RestoreSubscription(ctx context.Context, sub Subscription) error
 	return err
 }
 
+// repoHookColumns reads a webhook with the name its repository has now: the
+// subscriptions are told of a rename (ReconcileSubscriptionRepoName), the
+// record of the webhook is not.
+const repoHookColumns = `
+	h.github_repo_id,
+	COALESCE((SELECT s.repo_full_name FROM subscriptions s
+	          WHERE s.github_repo_id = h.github_repo_id
+	          ORDER BY s.updated_at DESC LIMIT 1), h.full_name),
+	h.hook_id, h.events, h.payload_url`
+
+func (s *Store) GetRepoHook(ctx context.Context, repoID int64) (RepoHook, error) {
+	hook, err := scanRepoHook(s.pool.QueryRow(ctx, `
+		SELECT `+repoHookColumns+`
+		FROM repo_hooks h
+		WHERE h.github_repo_id = $1
+	`, repoID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return RepoHook{}, ErrNotFound
+	}
+	return hook, err
+}
+
+// ListRepoHooksElsewhere lists the webhooks registered at another address than
+// payloadURL.
+func (s *Store) ListRepoHooksElsewhere(ctx context.Context, payloadURL string) ([]RepoHook, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT `+repoHookColumns+`
+		FROM repo_hooks h
+		WHERE h.payload_url <> $1
+		ORDER BY h.github_repo_id
+	`, payloadURL)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var hooks []RepoHook
+	for rows.Next() {
+		hook, err := scanRepoHook(rows)
+		if err != nil {
+			return nil, err
+		}
+		hooks = append(hooks, hook)
+	}
+	return hooks, rows.Err()
+}
+
+func scanRepoHook(row pgx.Row) (RepoHook, error) {
+	var hook RepoHook
+	err := row.Scan(&hook.GitHubRepoID, &hook.RepoFullName, &hook.HookID, &hook.Events, &hook.PayloadURL)
+	return hook, err
+}
+
+// ListConnectedSubscribers lists who subscribes to a repository and is
+// connected to GitHub, the ones with an active subscription first.
+func (s *Store) ListConnectedSubscribers(ctx context.Context, repoID int64) ([]int64, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT s.telegram_user_id
+		FROM subscriptions s
+		JOIN github_connections c ON c.telegram_user_id = s.telegram_user_id
+		WHERE s.github_repo_id = $1
+		GROUP BY s.telegram_user_id
+		ORDER BY bool_or(s.status = 'active') DESC, max(s.updated_at) DESC
+	`, repoID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
 func (s *Store) UpsertRepoHook(ctx context.Context, repoID int64, fullName string, hookID int64, events []string, payloadURL string) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO repo_hooks (github_repo_id, full_name, hook_id, events, payload_url)

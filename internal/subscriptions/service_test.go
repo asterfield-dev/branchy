@@ -153,6 +153,18 @@ func (failingStore) ListActiveEventsForRepo(context.Context, int64) ([]string, e
 	return nil, errors.New("store should not be called")
 }
 
+func (failingStore) GetRepoHook(context.Context, int64) (db.RepoHook, error) {
+	return db.RepoHook{}, errors.New("store should not be called")
+}
+
+func (failingStore) ListRepoHooksElsewhere(context.Context, string) ([]db.RepoHook, error) {
+	return nil, errors.New("store should not be called")
+}
+
+func (failingStore) ListConnectedSubscribers(context.Context, int64) ([]int64, error) {
+	return nil, errors.New("store should not be called")
+}
+
 func (failingStore) UpsertRepoHook(context.Context, int64, string, int64, []string, string) error {
 	return errors.New("store should not be called")
 }

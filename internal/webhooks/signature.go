@@ -20,14 +20,16 @@ func VerifySignature(secret string, body []byte, signatureHeader string) bool {
 	if err != nil {
 		return false
 	}
-	mac := hmac.New(sha256.New, []byte(secret))
-	_, _ = mac.Write(body)
-	expected := mac.Sum(nil)
-	return hmac.Equal(provided, expected)
+	return hmac.Equal(provided, sum(secret, body))
 }
 
-func SignForTest(secret string, body []byte) string {
+// Sign is the X-Hub-Signature-256 GitHub would send with body.
+func Sign(secret string, body []byte) string {
+	return "sha256=" + hex.EncodeToString(sum(secret, body))
+}
+
+func sum(secret string, body []byte) []byte {
 	mac := hmac.New(sha256.New, []byte(secret))
 	_, _ = mac.Write(body)
-	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	return mac.Sum(nil)
 }

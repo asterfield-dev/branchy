@@ -102,6 +102,13 @@ type Hook struct {
 	} `json:"config"`
 }
 
+// KnownHook is a webhook as Branchy recorded it: GitHub's id of it and the
+// address it had then. The zero value is a repository without a record.
+type KnownHook struct {
+	ID  int64
+	URL string
+}
+
 func (c *Client) ExchangeOAuthToken(ctx context.Context, code, redirectURI, codeVerifier string) (OAuthToken, error) {
 	body := map[string]string{
 		"client_id":     c.cfg.ClientID,
@@ -247,7 +254,9 @@ func (c *Client) ListPullRequestFiles(ctx context.Context, accessToken, fullName
 	return files, nil
 }
 
-func (c *Client) EnsureWebhook(ctx context.Context, accessToken, fullName, payloadURL, secret string, events []string) (Hook, error) {
+// EnsureWebhook registers payloadURL for the events: on the webhook of Branchy
+// that is there (FindWebhook), or on a new one.
+func (c *Client) EnsureWebhook(ctx context.Context, accessToken, fullName, payloadURL string, known KnownHook, secret string, events []string) (Hook, error) {
 	owner, repo, err := splitFullName(fullName)
 	if err != nil {
 		return Hook{}, err
@@ -256,30 +265,23 @@ func (c *Client) EnsureWebhook(ctx context.Context, accessToken, fullName, paylo
 	if len(events) == 0 {
 		events = []string{"push"}
 	}
-
-	hooksPath := fmt.Sprintf("/repos/%s/%s/hooks", url.PathEscape(owner), url.PathEscape(repo))
-	req, err := c.apiRequest(ctx, http.MethodGet, hooksPath+"?per_page=100", accessToken, nil)
+	hook, found, err := c.FindWebhook(ctx, accessToken, fullName, payloadURL, known)
 	if err != nil {
 		return Hook{}, err
 	}
-	var hooks []Hook
-	if err := c.doJSON(req, &hooks); err != nil {
-		return Hook{}, err
-	}
-	for _, hook := range hooks {
-		if hook.Config.URL == payloadURL {
-			return c.updateHook(ctx, accessToken, owner, repo, hook.ID, payloadURL, secret, events)
-		}
+	if found {
+		return c.updateHook(ctx, accessToken, owner, repo, hook.ID, payloadURL, secret, events)
 	}
 	return c.createHook(ctx, accessToken, owner, repo, payloadURL, secret, events)
 }
 
-func (c *Client) DeleteWebhookByURL(ctx context.Context, accessToken, fullName, payloadURL string) error {
+// DeleteWebhook removes the webhook of Branchy (FindWebhook), if there is one.
+func (c *Client) DeleteWebhook(ctx context.Context, accessToken, fullName, payloadURL string, known KnownHook) error {
 	owner, repo, err := splitFullName(fullName)
 	if err != nil {
 		return err
 	}
-	hook, found, err := c.findHookByURL(ctx, accessToken, owner, repo, payloadURL)
+	hook, found, err := c.FindWebhook(ctx, accessToken, fullName, payloadURL, known)
 	if err != nil {
 		return err
 	}
@@ -291,6 +293,27 @@ func (c *Client) DeleteWebhookByURL(ctx context.Context, accessToken, fullName, 
 	if err != nil {
 		return err
 	}
+	return c.doJSON(req, nil)
+}
+
+// MoveWebhook gives a webhook another address and leaves its events and
+// whether it is on as they are. It is one request, so there is no moment
+// without a webhook and none with two.
+func (c *Client) MoveWebhook(ctx context.Context, accessToken, fullName string, hookID int64, payloadURL, secret string) error {
+	owner, repo, err := splitFullName(fullName)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(hookConfig(payloadURL, secret))
+	if err != nil {
+		return err
+	}
+	path := fmt.Sprintf("/repos/%s/%s/hooks/%d/config", url.PathEscape(owner), url.PathEscape(repo), hookID)
+	req, err := c.apiRequest(ctx, http.MethodPatch, path, accessToken, bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
 	return c.doJSON(req, nil)
 }
 
@@ -326,7 +349,12 @@ func (c *Client) updateHook(ctx context.Context, accessToken, owner, repo string
 	return hook, c.doJSON(req, &hook)
 }
 
-func (c *Client) findHookByURL(ctx context.Context, accessToken, owner, repo, payloadURL string) (Hook, bool, error) {
+// FindWebhook finds the webhook of Branchy among those of a repository.
+func (c *Client) FindWebhook(ctx context.Context, accessToken, fullName, payloadURL string, known KnownHook) (Hook, bool, error) {
+	owner, repo, err := splitFullName(fullName)
+	if err != nil {
+		return Hook{}, false, err
+	}
 	hooksPath := fmt.Sprintf("/repos/%s/%s/hooks", url.PathEscape(owner), url.PathEscape(repo))
 	req, err := c.apiRequest(ctx, http.MethodGet, hooksPath+"?per_page=100", accessToken, nil)
 	if err != nil {
@@ -336,12 +364,37 @@ func (c *Client) findHookByURL(ctx context.Context, accessToken, owner, repo, pa
 	if err := c.doJSON(req, &hooks); err != nil {
 		return Hook{}, false, err
 	}
+	hook, found := ownHook(hooks, payloadURL, known)
+	return hook, found, nil
+}
+
+// ownHook picks the webhook at the address of today or, when PUBLIC_BASE_URL
+// has changed since it was registered, the recorded one. By the address alone
+// a webhook at the old one would pass for somebody else's: it would get a twin
+// and never be removed. The id counts only while the webhook leads to
+// Branchy's route: one that was pointed elsewhere by hand is no longer ours.
+func ownHook(hooks []Hook, payloadURL string, known KnownHook) (Hook, bool) {
 	for _, hook := range hooks {
 		if hook.Config.URL == payloadURL {
-			return hook, true, nil
+			return hook, true
 		}
 	}
-	return Hook{}, false, nil
+	for _, hook := range hooks {
+		if known.URL != "" && hook.Config.URL == known.URL ||
+			known.ID != 0 && hook.ID == known.ID && samePath(hook.Config.URL, payloadURL) {
+			return hook, true
+		}
+	}
+	return Hook{}, false
+}
+
+func samePath(a, b string) bool {
+	left, err := url.Parse(a)
+	if err != nil {
+		return false
+	}
+	right, err := url.Parse(b)
+	return err == nil && left.Path == right.Path
 }
 
 func hookRequest(payloadURL, secret string, events []string) map[string]any {
@@ -349,12 +402,16 @@ func hookRequest(payloadURL, secret string, events []string) map[string]any {
 		"name":   "web",
 		"active": true,
 		"events": events,
-		"config": map[string]string{
-			"url":          payloadURL,
-			"content_type": "json",
-			"secret":       secret,
-			"insecure_ssl": "0",
-		},
+		"config": hookConfig(payloadURL, secret),
+	}
+}
+
+func hookConfig(payloadURL, secret string) map[string]string {
+	return map[string]string{
+		"url":          payloadURL,
+		"content_type": "json",
+		"secret":       secret,
+		"insecure_ssl": "0",
 	}
 }
 

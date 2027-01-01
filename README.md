@@ -207,7 +207,7 @@ database state, followed by a best-effort restoration of the prior hook.
 | Variable | Required | Default | Description |
 |:--|:--:|:--|:--|
 | `DATABASE_URL` | yes | - | PostgreSQL connection string; Branchy's tables live in the `branchy` schema, so a shared database needs `search_path=branchy` (append `options=-csearch_path%3Dbranchy`) |
-| `PUBLIC_BASE_URL` | yes | - | Public HTTPS base URL |
+| `PUBLIC_BASE_URL` | yes | - | Public HTTPS base URL. When it changes, Branchy moves its repository webhooks to it; the callback of the OAuth App is changed by hand |
 | `TELEGRAM_BOT_TOKEN` | yes | - | Bot token from BotFather |
 | `GITHUB_CLIENT_ID` | yes | - | GitHub OAuth App client ID |
 | `GITHUB_CLIENT_SECRET` | yes | - | GitHub OAuth App client secret |

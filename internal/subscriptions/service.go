@@ -85,6 +85,9 @@ type Store interface {
 	DeleteSubscription(ctx context.Context, telegramUserID int64, id string) error
 	RestoreSubscription(ctx context.Context, sub db.Subscription) error
 	ListActiveEventsForRepo(ctx context.Context, repoID int64) ([]string, error)
+	GetRepoHook(ctx context.Context, repoID int64) (db.RepoHook, error)
+	ListRepoHooksElsewhere(ctx context.Context, payloadURL string) ([]db.RepoHook, error)
+	ListConnectedSubscribers(ctx context.Context, repoID int64) ([]int64, error)
 	UpsertRepoHook(ctx context.Context, repoID int64, fullName string, hookID int64, events []string, payloadURL string) error
 	DeleteRepoHook(ctx context.Context, repoID int64) error
 }
@@ -288,29 +291,42 @@ func (s *Service) EnsureWebhook(ctx context.Context, telegramUserID, repoID int6
 	if err != nil {
 		return err
 	}
-	conn, err := s.store.GetGitHubConnection(ctx, telegramUserID)
+	token, err := s.accessToken(ctx, telegramUserID)
 	if err != nil {
 		return err
 	}
-	token, err := s.sealer.Decrypt(conn.EncryptedAccessToken)
-	if err != nil {
+	recorded, err := s.store.GetRepoHook(ctx, repoID)
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
 		return err
 	}
-	payloadURL := strings.TrimRight(s.cfg.PublicBaseURL, "/") + "/webhooks/github"
+	payloadURL, known := s.payloadURL(), github.KnownHook{ID: recorded.HookID, URL: recorded.PayloadURL}
 	if len(events) == 0 {
-		if err := s.github.DeleteWebhookByURL(ctx, token, repoFullName, payloadURL); err != nil {
+		if err := s.github.DeleteWebhook(ctx, token, repoFullName, payloadURL, known); err != nil {
 			return translateGitHubErr(err, repoFullName)
 		}
 		slog.Info("repo webhook removed", "repo", repoFullName)
 		return s.store.DeleteRepoHook(ctx, repoID)
 	}
 	sort.Strings(events)
-	hook, err := s.github.EnsureWebhook(ctx, token, repoFullName, payloadURL, s.cfg.GitHubWebhookSecret, events)
+	hook, err := s.github.EnsureWebhook(ctx, token, repoFullName, payloadURL, known, s.cfg.GitHubWebhookSecret, events)
 	if err != nil {
 		return translateGitHubErr(err, repoFullName)
 	}
 	slog.Info("repo webhook synced", "repo", repoFullName, "events", events)
 	return s.store.UpsertRepoHook(ctx, repoID, repoFullName, hook.ID, events, payloadURL)
+}
+
+// payloadURL is where GitHub delivers the events.
+func (s *Service) payloadURL() string {
+	return strings.TrimRight(s.cfg.PublicBaseURL, "/") + "/webhooks/github"
+}
+
+func (s *Service) accessToken(ctx context.Context, telegramUserID int64) (string, error) {
+	conn, err := s.store.GetGitHubConnection(ctx, telegramUserID)
+	if err != nil {
+		return "", err
+	}
+	return s.sealer.Decrypt(conn.EncryptedAccessToken)
 }
 
 // syncWebhookWithRollback keeps a subscription mutation and the external

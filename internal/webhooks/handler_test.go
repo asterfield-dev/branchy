@@ -61,7 +61,7 @@ func TestHandlerRateLimitsAuthenticatedFloods(t *testing.T) {
 	body := []byte(`{}`)
 	send := func() int {
 		req := httptest.NewRequest(http.MethodPost, "/webhooks/github", strings.NewReader(string(body)))
-		req.Header.Set("X-Hub-Signature-256", SignForTest("secret", body))
+		req.Header.Set("X-Hub-Signature-256", Sign("secret", body))
 		req.Header.Set("X-GitHub-Event", "push")
 		req.Header.Set("X-GitHub-Delivery", "delivery-1")
 		rec := httptest.NewRecorder()
@@ -107,7 +107,7 @@ func TestHandlerRateLimitSkipsUnauthenticated(t *testing.T) {
 
 	body := []byte(`{}`)
 	req := httptest.NewRequest(http.MethodPost, "/webhooks/github", strings.NewReader(string(body)))
-	req.Header.Set("X-Hub-Signature-256", SignForTest("secret", body))
+	req.Header.Set("X-Hub-Signature-256", Sign("secret", body))
 	req.Header.Set("X-GitHub-Event", "push")
 	req.Header.Set("X-GitHub-Delivery", "delivery-ok")
 	rec := httptest.NewRecorder()
@@ -123,7 +123,7 @@ func TestHandlerIgnoresUnsupportedEvent(t *testing.T) {
 	handler := NewHandler("secret", store, 5, Limits{})
 
 	req := httptest.NewRequest(http.MethodPost, "/webhooks/github", strings.NewReader(string(body)))
-	req.Header.Set("X-Hub-Signature-256", SignForTest("secret", body))
+	req.Header.Set("X-Hub-Signature-256", Sign("secret", body))
 	req.Header.Set("X-GitHub-Event", "ping")
 	req.Header.Set("X-GitHub-Delivery", "delivery-1")
 	rec := httptest.NewRecorder()
@@ -146,7 +146,7 @@ func TestHandlerSkipsDuplicateDelivery(t *testing.T) {
 	handler := NewHandler("secret", store, 5, Limits{})
 
 	req := httptest.NewRequest(http.MethodPost, "/webhooks/github", strings.NewReader(string(body)))
-	req.Header.Set("X-Hub-Signature-256", SignForTest("secret", body))
+	req.Header.Set("X-Hub-Signature-256", Sign("secret", body))
 	req.Header.Set("X-GitHub-Event", "push")
 	req.Header.Set("X-GitHub-Delivery", "delivery-1")
 	rec := httptest.NewRecorder()
@@ -175,7 +175,7 @@ func TestHandlerEnqueuesMatchingSubscription(t *testing.T) {
 	handler := NewHandler("secret", store, 7, Limits{})
 
 	req := httptest.NewRequest(http.MethodPost, "/webhooks/github", strings.NewReader(string(body)))
-	req.Header.Set("X-Hub-Signature-256", SignForTest("secret", body))
+	req.Header.Set("X-Hub-Signature-256", Sign("secret", body))
 	req.Header.Set("X-GitHub-Event", "push")
 	req.Header.Set("X-GitHub-Delivery", "delivery-1")
 	rec := httptest.NewRecorder()
@@ -231,7 +231,7 @@ func TestHandlerEnqueuesPullRequestMoreSnapshot(t *testing.T) {
 	}}}
 	handler := NewHandler("secret", store, 5, Limits{})
 	req := httptest.NewRequest(http.MethodPost, "/webhooks/github", strings.NewReader(string(body)))
-	req.Header.Set("X-Hub-Signature-256", SignForTest("secret", body))
+	req.Header.Set("X-Hub-Signature-256", Sign("secret", body))
 	req.Header.Set("X-GitHub-Event", "pull_request")
 	req.Header.Set("X-GitHub-Delivery", "delivery-pr")
 	rec := httptest.NewRecorder()
@@ -278,7 +278,7 @@ func TestHandlerReconcilesRenamedRepo(t *testing.T) {
 	handler := NewHandler("secret", store, 5, Limits{})
 
 	req := httptest.NewRequest(http.MethodPost, "/webhooks/github", strings.NewReader(string(body)))
-	req.Header.Set("X-Hub-Signature-256", SignForTest("secret", body))
+	req.Header.Set("X-Hub-Signature-256", Sign("secret", body))
 	req.Header.Set("X-GitHub-Event", "push")
 	req.Header.Set("X-GitHub-Delivery", "delivery-1")
 	rec := httptest.NewRecorder()

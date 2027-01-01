@@ -70,6 +70,9 @@ handlers do not send Telegram messages directly; they create durable
 - GitHub webhooks are owned per repository, not per subscription. Active
   subscription events are unioned into the repository hook configuration. When
   the active event union becomes empty, Branchy deletes its matching hook.
+  A hook registered under an earlier `PUBLIC_BASE_URL` is recognised by its
+  record in `repo_hooks` and moved after a start
+  ([`github.md`](github.md#when-public_base_url-changes)).
   The union and in-process lock are keyed by the stable GitHub repository id,
   so repository renames do not split synchronization state. If a subscription
   mutation cannot synchronize GitHub, Branchy compensates the database change
